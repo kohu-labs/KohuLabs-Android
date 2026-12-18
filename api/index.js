@@ -1,7 +1,9 @@
 // kohulabs-android API (Cloudflare Worker): sign-in and the cloud copy for the Kō Android app (android/).
 //
 //   GET  /auth/google?challenge=…   Google sign-in, opened by the app in a browser tab. It ends by sending the app a
-//                                   one-time code: com.kohulabs.android:/signed-in?code=… (or ?error=…)
+//                                   one-time code: com.kohulabs.android:/signed-in?code=… (or ?error=…).
+//                                   The desktop app adds &redirect=http://127.0.0.1:<port>/signed-in, its own loopback
+//                                   address (RFC 8252); nothing else is accepted.
 //   GET  /auth/google/callback      Google sends the browser back here
 //   POST /api/token                 {code, verifier} → {token, email, name, expiresAt}: the app's sign-in (Bearer),
 //                                   90 days. PKCE: only the app that started the sign-in knows the verifier.
@@ -13,6 +15,7 @@
 //                                   com.kohulabs.android:/linked?email=… (or ?error=…)
 //   GET  /api/links                 {links: [{email, lastImportAt, lastError}]}: the Gmail accounts added
 //   POST /api/link/remove           {email}: stops importing that account and removes its follow-ups
+//   POST /api/ko                    Kō's brain, for the phone and the desktop (brain.js)
 //   (schedule)                      imports everyone's Calendar and Gmail for today (google-import.js); a sync also
 //                                   starts one in the background when the last is over 50 minutes old
 //
@@ -22,10 +25,13 @@
 // Settings (Cloudflare dashboard → the Worker → Settings → Variables and Secrets):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET   (type: Secret)
 //   FOUNDER_EMAILS   comma-separated Google accounts allowed in, set in wrangler.jsonc
+//   OPENROUTER_API_KEY   Kō's brain (type: Secret). Without it he stays scripted on the phone and says so on the desktop.
+//   KO_MODEL, KO_MONTHLY_CAP_USD   which model, and the most a month may cost, set in wrangler.jsonc
 //   TIMEZONE         the time zone "today" is counted in (default Europe/Lisbon), set in wrangler.jsonc
 import { b64url, cookie, emailList, enc, googleConfig, googleSignIn, json, randomToken, readCookie, redirect, seal, sign, verify } from './google.js';
 import { IMPORT_SCOPES, LINK_SCOPES, importAll, importFor, importIfDue, linkPrefix } from './google-import.js';
 import { migrate, reserve, sync } from './sync.js';
+import { ask } from './brain.js';
 
 const OAUTH_SECONDS = 10 * 60;
 const CODE_SECONDS = 2 * 60;
@@ -40,14 +46,19 @@ const allowed = (email, env) => emailList(env.FOUNDER_EMAILS).includes(email);
 // The sign-in flow cookie. Path=/ because browsers silently drop a __Host- cookie with any other path.
 const flowCookie = (url) => (url.protocol === 'https:' ? '__Host-kohulabs_android_oauth' : 'kohulabs_android_oauth');
 const clearFlow = (url) => ['Set-Cookie', cookie(flowCookie(url), '', { secure: url.protocol === 'https:', maxAge: 0 })];
-const toApp = (query, url, to = APP_REDIRECT) => redirect(`${to}?${query}`, [clearFlow(url)]);
+const toApp = (query, url, target = APP_REDIRECT) => redirect(`${target}?${query}`, [clearFlow(url)]);
+// The desktop app's loopback address. Only this machine can receive it, and the code it carries needs the PKCE verifier.
+const LOOPBACK = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/signed-in$/;
+const okLoopback = (v) => { const m = LOOPBACK.exec(v); return !!m && Number(m[1]) <= 65535; };
 
 // ---- Google sign-in, ending in the app ---------------------------------------------------------------------------
 async function startGoogle(env, url) {
   if (!configured(env)) return json({ error: 'auth_not_configured' }, 503);
   const app = url.searchParams.get('challenge') || '';
   if (!/^[A-Za-z0-9_-]{43}$/.test(app)) return json({ error: 'bad_challenge' }, 400);
-  return toGoogle(env, url, { app }, ['openid', 'email', 'profile', ...IMPORT_SCOPES]);
+  const target = url.searchParams.get('redirect');
+  if (target !== null && !okLoopback(target)) return json({ error: 'bad_redirect' }, 400);
+  return toGoogle(env, url, { app, ...(target ? { target } : {}) }, ['openid', 'email', 'profile', ...IMPORT_SCOPES]);
 }
 
 // Adding another Gmail: the app asks for a ticket (POST /api/link/start), then opens this in a browser tab.
@@ -74,17 +85,21 @@ async function toGoogle(env, url, extra, scope) {
 
 async function finishGoogle(request, env, url) {
   if (!configured(env)) return json({ error: 'auth_not_configured' }, 503);
-  if (url.searchParams.get('error')) return toApp('error=cancelled', url);
   const c = googleConfig(env);
   const flow = await verify(readCookie(request, flowCookie(url)), c.secret);
+  // The way back comes from the signed flow cookie, never from this request.
+  const validFlow = flow && flow.kind === 'flow';
+  const target = validFlow && flow.link ? APP_LINKED
+    : validFlow && okLoopback(flow.target) ? flow.target : APP_REDIRECT;
+  if (url.searchParams.get('error')) return toApp('error=cancelled', url, target);
   const code = url.searchParams.get('code'), state = url.searchParams.get('state');
-  if (!flow || flow.kind !== 'flow' || !code || !state || state !== flow.state) return toApp('error=failed', url, flow && flow.link ? APP_LINKED : APP_REDIRECT);
+  if (!flow || flow.kind !== 'flow' || !code || !state || state !== flow.state) return toApp('error=failed', url, target);
   const signedIn = await googleSignIn(c, { code, verifier: flow.verifier, nonce: flow.nonce, redirectUri: `${url.origin}/auth/google/callback` });
-  if (!signedIn) return toApp('error=failed', url, flow.link ? APP_LINKED : APP_REDIRECT);
+  if (!signedIn) return toApp('error=failed', url, target);
   const { claims, tokens } = signedIn;
   const email = String(claims.email).toLowerCase();
   if (flow.link) return finishLink(env, url, flow.link, email, tokens);
-  if (!allowed(email, env)) return toApp('error=not_invited', url);
+  if (!allowed(email, env)) return toApp('error=not_invited', url, target);
   // Keep Google access for the import, encrypted; the next sync imports straight away (last_import_at cleared).
   if (env.DB && tokens.refresh_token) {
     await migrate(env.DB);
@@ -94,7 +109,7 @@ async function finishGoogle(request, env, url) {
   }
   // A short-lived code the app can only redeem with its PKCE verifier (POST /api/token).
   const appCode = await sign({ kind: 'code', email, name: claims.name || email, challenge: flow.app, exp: Math.floor(Date.now() / 1000) + CODE_SECONDS }, c.secret);
-  return toApp(`code=${encodeURIComponent(appCode)}`, url);
+  return toApp(`code=${encodeURIComponent(appCode)}`, url, target);
 }
 
 // Another Gmail for the same person (not a sign-in: the app's account stays the same).
@@ -159,7 +174,7 @@ async function appUser(request, env) {
   const auth = request.headers.get('Authorization') || '';
   const t = await verify(auth.startsWith('Bearer ') ? auth.slice(7) : null, env.SESSION_SECRET);
   if (!t || t.kind !== 'app') return null;
-  return allowed(t.email, env) ? { email: t.email } : null;     // re-checked every time: removing someone locks them out
+  return allowed(t.email, env) ? { email: t.email, name: t.name } : null;     // re-checked every time: removing someone locks them out
 }
 
 async function syncRoute(request, env, ctx) {
@@ -187,6 +202,16 @@ async function refreshRoute(request, env) {
   return json(await importFor(env, user.email));
 }
 
+async function koRoute(request, env) {
+  const user = await appUser(request, env);
+  if (!user) return json({ error: 'unauthorized' }, 401);
+  if (!env.DB) return json({ error: 'sync_not_configured' }, 503);
+  const { body, tooBig } = await readJson(request, 128 * 1024);
+  if (tooBig) return json({ error: 'too_large' }, 413);
+  const { status, ...out } = await ask(env, user, body);
+  return json(out, status);
+}
+
 // ---- routing -----------------------------------------------------------------------------------------------------
 export default {
   async fetch(request, env, ctx) {
@@ -203,6 +228,7 @@ export default {
       if (route === 'POST /api/link/start') return await linkRoute(request, env, url, 'start');
       if (route === 'GET /api/links') return await linkRoute(request, env, url, 'list');
       if (route === 'POST /api/link/remove') return await linkRoute(request, env, url, 'remove');
+      if (route === 'POST /api/ko') return await koRoute(request, env);
     } catch (err) {
       return json({ error: 'server_error' }, 500);
     }

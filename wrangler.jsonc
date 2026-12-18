@@ -23,10 +23,16 @@
     // The Google accounts allowed into the app (comma-separated).
     "FOUNDER_EMAILS": "hello@kohulabs.com",
     // "Today" for the Calendar and Gmail import (api/google-import.js)
-    "TIMEZONE": "Europe/Lisbon"
+    "TIMEZONE": "Europe/Lisbon",
+    // Kō's brain (api/brain.js): which OpenRouter model, and the most it may cost in a month. The key is a Secret:
+    // OPENROUTER_API_KEY, added in the dashboard like the others.
+    "KO_MODEL": "deepseek/deepseek-v4.1-flash-1017",
+    "KO_MONTHLY_CAP_USD": "20"
   },
   // The Calendar and Gmail import: every hour from 05:00 to 21:00 UTC (a sync also starts one when it is due).
   "triggers": { "crons": ["0 5-21 * * *"] },
   // keep any variables added in the dashboard when deploying
-  "keep_vars": true
+  "keep_vars": true,
+  // the Worker's logs in the dashboard → Observability (Kō's brain says there why OpenRouter refused)
+  "observability": { "enabled": true }
 }

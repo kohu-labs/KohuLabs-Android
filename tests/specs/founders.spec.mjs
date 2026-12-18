@@ -275,6 +275,7 @@ test('in the Android app: Kō proposes the day, you accept it; tasks, hours, Rev
         for (const o of list) if (o.op === 'plan' && o.action === 'accept') { window.state.plan.state = 'accepted'; window.state.chunks.forEach((c) => { if (c.status === 'proposed') c.status = 'planned'; }); }
         return JSON.stringify({ ids: {} });
       },
+      ask: () => window.calls.push('chat'),
       loadLinks: () => window.calls.push('links'), linkGmail: () => window.calls.push('link'), unlink: (e) => window.calls.push('unlink:' + e),
     };
   });
@@ -310,6 +311,8 @@ test('in the Android app: Kō proposes the day, you accept it; tasks, hours, Rev
   await page.getByPlaceholder('Ask Kō or give him a task').fill('tomorrow I start at 11');
   await page.keyboard.press('Enter');
   await expect(page.getByText(/^Got it: tomorrow from 11:00\. I’ll plan with that\.$/)).toBeVisible();
+
+  expect(await page.evaluate(() => window.calls)).not.toContain('chat');
 
   // Accept: the proposal becomes the plan; the card goes.
   await page.locator('nav button').nth(0).click();

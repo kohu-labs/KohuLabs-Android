@@ -583,6 +583,8 @@
     return { title: title ? title[0].toUpperCase() + title.slice(1) : '', estimate, due, ws };
   }
   // "today I work until 20:00", "tomorrow I start at 11", "friday off", "hoje trabalho até às 20", "amanhã começo às 11".
+  const acceptPlan = /^(accept|ok,? (?:accept|plan)|aceit|aceito)/i;
+  const planAgain = /plan (?:it |the day |today )?again|re-?plan|plan my day|planeia (?:de novo|outra vez|o dia)|replaneia/i;
   function parseHours(text) {
     const low = text.toLowerCase();
     if (!/work|start|finish|stop|late|early|off|trabalh|começ|comec|acab|saio|entro|folga|livre/.test(low)) return null;
@@ -791,8 +793,9 @@
       out.feedMic = () => this.listenFor('feed');
       out.toggleMic = () => this.listenFor('ko');
       if (S.listening) Object.assign(out, S.listening === 'feed' ? { feedMicBorder: 'var(--accent)', feedMicBg: 'var(--accent)', feedMicColor: 'var(--accent-ink)' } : { micBorder: 'var(--accent)', micBg: 'var(--accent)', micColor: 'var(--accent-ink)' });
-      // Kō: no AI yet, so a greeting from the real day and replies only for what it can really do (send()).
-      out.modelName = say('Kō · no AI yet', 'Kō · ainda sem IA');
+      // A greeting from the real day. Without a signed-in phone he has no brain, and only answers what send() can do itself.
+      const brain = phone && phone.ask && phone.account && phone.account() && phone.account() !== 'null';
+      out.modelName = brain ? 'Kō' : say('Kō · no AI yet', 'Kō · ainda sem IA');
       out.koHint = say('Add a task (“add: deck 1h by Friday”), change today’s hours, “plan again”, or set an alarm.', 'Junta uma tarefa (“junta: deck 1h até sexta”), muda o horário de hoje, “planeia de novo” ou marca um alarme.');
       const hello = f.list.length ? say(`Hi. ${f.left} of ${f.list.length} chunks left today${f.meetings ? `, ${f.meetings} of them meetings` : ''}.`, `Olá. Faltam ${f.left} de ${f.list.length} blocos hoje${f.meetings ? `, ${f.meetings} deles reuniões` : ''}.`)
         : say('Hi. Nothing planned today yet. Add a task with “add: …”.', 'Olá. Ainda nada planeado hoje. Junta uma tarefa com “junta: …”.');
@@ -933,9 +936,31 @@
       }
       const q = text.trim();
       if (!q) return;
+      // Keep alarms, tasks and plan changes local even when the phone is signed in.
+      const action = this.forWs || acceptPlan.test(q) || planAgain.test(q) || parseHours(q)
+        || /alarm|wake me|acorda|despert/i.test(q) || /^\s*(?:add|junta|adiciona)\b/i.test(q);
+      if (!action && phone.ask && phone.account && phone.account() && phone.account() !== 'null') {
+        const pad = n => String(n).padStart(2, '0'), now = new Date();
+        const history = this.state.messages.filter(m => m.text).slice(-12).map(m => ({ who:m.who, text:m.text }));
+        this.asking = q;
+        this.setState(s => ({ messages:[...s.messages, { who:'user', text:q }], input:'', koState:'thinking' }));
+        phone.ask(JSON.stringify({ message:q, date:`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, time:`${pad(now.getHours())}:${pad(now.getMinutes())}`, lang:this.lang(), history }));
+        return;
+      }
       const reply = this.reply(q);
       this.setState(s => ({ messages:[...s.messages, { who:'user', text:q }], input:'', koState:'thinking' }));
       this.later(() => this.setState(s => ({ messages:[...s.messages, { who:'ko', text:reply }], koState:'speaking' })), 500);
+      this.later(() => this.setState({ koState:'idle' }), 1600);
+    }
+    // His brain answered (KohuBridge.ask). If it couldn't, he answers what he can himself, and says why when it matters.
+    koAnswered(res) {
+      const say = (en, pt) => this.say(en, pt), q = this.asking || '';
+      this.asking = null;
+      const text = res && res.reply ? res.reply
+        : res && res.error === 'spend_cap' ? say('I’ve reached this month’s spending limit, so I’m back to the basics until next month.', 'Cheguei ao limite de gastos deste mês, por isso fico pelo básico até ao próximo.') + ' ' + this.reply(q)
+        : res && /^brain_/.test(res.error) && res.error !== 'brain_not_configured' ? say(`My brain couldn’t answer (${res.error}), so here’s what I can do alone. `, `O meu cérebro não conseguiu responder (${res.error}), por isso vai o que sei sozinho. `) + this.reply(q)
+        : this.reply(q);
+      this.setState(s => ({ messages:[...s.messages, { who:'ko', text }], koState:'speaking' }));
       this.later(() => this.setState({ koState:'idle' }), 1600);
     }
     // What Kō can honestly answer without its AI: the next chunk, the day, adding a task, an alarm.
@@ -953,12 +978,12 @@
       const add = q.match(/^\s*(?:add|junta|adiciona)\s*:?\s*(.+)$/i);
       if (add) { const ws = this.forWs; this.forWs = null; return this.addTask(add[1], ws) || say('What’s the task?', 'Qual é a tarefa?'); }
       if (this.forWs) { const ws = this.forWs; this.forWs = null; return this.addTask(q, ws); }
-      if (/^(accept|ok,? (?:accept|plan)|aceit|aceito)/.test(low)) {
+      if (acceptPlan.test(q)) {
         if (this.planFacts().state !== 'proposed' || !this.planFacts().proposed.length) return say('There’s no proposal to accept right now.', 'Agora não há proposta para aceitar.');
         this.planAction('accept');
         return say('Accepted. Today is planned.', 'Aceite. O dia está planeado.');
       }
-      if (/plan (?:it |the day |today )?again|re-?plan|plan my day|planeia (?:de novo|outra vez|o dia)|replaneia/.test(low)) {
+      if (planAgain.test(q)) {
         this.planAction('again');
         const p = this.planFacts();
         return p.proposed.length ? say(`New proposal: ${p.proposed.length} chunks, ${p.from} to ${p.to}. Accept it in Today.`, `Nova proposta: ${p.proposed.length} blocos, ${p.from} às ${p.to}. Aceita no Hoje.`) : say('Nothing to plan in what’s left of today.', 'Não há nada para planear no que resta de hoje.');

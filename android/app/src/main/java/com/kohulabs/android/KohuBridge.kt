@@ -60,6 +60,10 @@ class KohuBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun unlink(email: String) = cloud.unlink(email) { activity.toPage("links", it.toString()) }
 
+    /** Asks Kō's brain; the page hears back in kohuFounders.koAnswered({reply | error}). */
+    @JavascriptInterface
+    fun ask(question: String) = cloud.ask(JSONObject(question)) { res -> activity.toPage("koAnswered", res.toString()) }
+
     /** Whether the phone can turn speech into text (Google's speech recognition, or another app that offers it). */
     @JavascriptInterface
     fun canListen(): Boolean = activity.canListen()

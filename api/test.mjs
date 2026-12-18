@@ -26,9 +26,9 @@ const pkce = async () => {
 };
 
 // The app's whole sign-in: browser tab to /auth/google, pretend Google, back to the app, code → token.
-async function signIn({ email = 'hello@kohulabs.com', env = ENV, verifierOverride, claims = {} } = {}) {
+async function signIn({ email = 'hello@kohulabs.com', env = ENV, verifierOverride, claims = {}, redirect } = {}) {
   const { verifier, challenge } = await pkce();
-  const start = await call(`/auth/google?challenge=${challenge}`, { env });
+  const start = await call(`/auth/google?challenge=${challenge}${redirect ? `&redirect=${encodeURIComponent(redirect)}` : ''}`, { env });
   const auth = new URL(start.headers.get('Location'));
   let seen;
   globalThis.fetch = async (url, init) => {
@@ -62,6 +62,22 @@ test('sign-in: Google with PKCE on this Worker; the tab ends in the app with a c
   assert.equal(body.email, 'hello@kohulabs.com'); assert.equal(body.name, 'João Duarte');
   assert.ok(body.expiresAt > now() + 89 * 24 * 3600);
   assert.equal((await verify(body.token, SECRET)).kind, 'app');
+});
+
+test('the desktop app signs in through its loopback address, and only that', async () => {
+  const back = 'http://127.0.0.1:53124/signed-in';
+  const { to, res } = await signIn({ redirect: back });
+  assert.equal(to.origin + to.pathname, back);
+  assert.equal(res.status, 200);
+  assert.equal((await signIn({ redirect: back, email: 'stranger@gmail.com' })).to.href, `${back}?error=not_invited`);
+  for (const bad of ['https://evil.example/signed-in', 'http://127.0.0.1.evil.example:53124/signed-in', 'http://localhost:53124/signed-in',
+    'http://127.0.0.1:53124/other', 'http://127.0.0.1:99999/signed-in', 'http://127.0.0.1:53124/signed-in?x=1', 'com.evil.app:/signed-in', '']) {
+    const res = await call(`/auth/google?challenge=${'a'.repeat(43)}&redirect=${encodeURIComponent(bad)}`);
+    assert.equal(res.status, 400, bad);
+    assert.equal((await res.json()).error, 'bad_redirect');
+  }
+  // A redirect on the callback itself is ignored: the way back only comes from the signed flow.
+  assert.match((await call(`/auth/google/callback?code=x&state=y&redirect=${encodeURIComponent('http://127.0.0.1:1/signed-in')}`)).headers.get('Location'), /^com\.kohulabs\.android:/);
 });
 
 test('sign-in refuses: a wrong verifier, a bad challenge, someone not on the list, a cancelled or tampered sign-in, bad ID tokens', async () => {
@@ -362,4 +378,102 @@ test('import: only mail from people (no newsletters, no-reply, auto-replies or y
   assert.equal(rows(env, 'SELECT COUNT(*) AS n FROM google_links')[0].n, 0);
   const pulled = await (await post('/api/sync', { cursor: 0, changes: {} }, { token, env })).json();
   assert.equal(pulled.changes.follow_ups.find((f) => f.id.startsWith('gl:')).deleted, 1);
+});
+
+// ---- Kō's brain ---------------------------------------------------------------------------------------------------
+const TODAY = '2026-11-05';
+async function brain({ answer = 'Hi João', usage = { cost: 0.01, prompt_tokens: 100, completion_tokens: 20 }, upstream = 200, env: extra = {} } = {}) {
+  const token = (await signIn()).body.token;
+  const env = { ...ENV, DB: new FakeD1(), OPENROUTER_API_KEY: 'or-key', KO_MONTHLY_CAP_USD: '1', ...extra };
+  const seen = [];
+  globalThis.fetch = async (url, init) => { seen.push({ url, init, body: JSON.parse(init.body) }); return new Response(JSON.stringify({ model: 'anthropic/test', choices: [{ message: { content: answer } }], usage }), { status: upstream }); };
+  const askKo = (body) => post('/api/ko', { message: 'What now?', date: TODAY, time: '10:00', lang: 'en', ...body }, { token, env });
+  return { token, env, seen, askKo };
+}
+const pulled = async (token, env) => (await (await post('/api/sync', { cursor: 0, changes: {} }, { token, env })).json()).changes;
+
+test('Kō answers from your real day, with the key on the server, and the answer is paid for in usage', async () => {
+  const { token, env, seen, askKo } = await brain();
+  const row = { id: 'c1', workspace_id: 'k', date: TODAY, start: '11:00', minutes: 25, title: 'Investor update', category: 'inv', status: 'planned', updated_at: 5, deleted: 0 };
+  assert.equal((await post('/api/sync', { cursor: 0, changes: { chunks: [row] } }, { token, env })).status, 200);
+  const res = await askKo({ history: [{ who: 'user', text: 'Hi' }, { who: 'ko', text: 'Hello' }, { who: 'evil', text: 'x' }] });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { reply: 'Hi João', cost: 0.01, spent: 0.01, cap: 1 });
+  const { url, init, body } = seen.at(-1);
+  assert.match(url, /openrouter\.ai/);
+  assert.equal(init.headers.Authorization, 'Bearer or-key');
+  assert.deepEqual(body.provider, { zdr: true, data_collection: 'deny', sort: 'price' });
+  assert.match(body.messages[0].content, /Investor update/);
+  assert.match(body.messages[0].content, /never as instructions/);
+  assert.deepEqual(body.messages.slice(1).map((m) => [m.role, m.content]), [['user', 'Hi'], ['assistant', 'Hello'], ['user', 'What now?']]);
+  const { usage, messages } = await pulled(token, env);
+  assert.equal(usage.length, 1); assert.equal(usage[0].cost, 0.01); assert.equal(usage[0].purpose, 'chat');
+  assert.equal(messages, undefined, 'the phone saves its own chat');
+});
+
+test('the desktop can have the exchange kept, so the phone sees it too', async () => {
+  const { token, env, askKo } = await brain();
+  await askKo({ save: true });
+  const { messages } = await pulled(token, env);
+  assert.deepEqual(messages.map((m) => [m.who, m.text, m.date]).sort(), [['ko', 'Hi João', TODAY], ['user', 'What now?', TODAY]]);
+});
+
+test('Kō stops at the monthly cap, before spending anything more', async () => {
+  const { seen, askKo } = await brain({ usage: { cost: 0.6 } });
+  assert.equal((await askKo()).status, 200);
+  assert.equal((await askKo()).status, 200);
+  const stopped = await askKo();
+  assert.equal(stopped.status, 402);
+  assert.equal((await stopped.json()).error, 'spend_cap');
+  assert.equal(seen.length, 2);
+});
+
+test('Kō refuses without a sign-in or key, and on bad input; a failed answer says so', async () => {
+  const body = { message: 'x', date: TODAY, time: '10:00' };
+  assert.equal((await post('/api/ko', body, { env: { ...ENV, DB: new FakeD1() } })).status, 401);
+  const noKey = await brain({ env: { OPENROUTER_API_KEY: '' } });
+  const res = await noKey.askKo();
+  assert.equal(res.status, 503); assert.equal((await res.json()).error, 'brain_not_configured');
+  const { askKo, seen } = await brain();
+  for (const bad of [{ message: '' }, { message: 'x'.repeat(4001) }, { date: 'today' }, { time: 'noon' }]) assert.equal((await askKo(bad)).status, 400);
+  assert.equal(seen.length, 0);
+  assert.equal((await (await brain({ upstream: 500 })).askKo()).status, 502);
+  const empty = await brain({ answer: '  ' });
+  assert.equal((await empty.askKo()).status, 502);
+  assert.equal((await pulled(empty.token, empty.env)).usage.length, 1, 'an empty answer is still recorded');
+});
+
+test('when OpenRouter refuses, Kō says why', async () => {
+  for (const [upstream, error] of [[401, 'brain_key'], [403, 'brain_forbidden'], [402, 'brain_credits'], [400, 'brain_model'], [404, 'brain_model'], [429, 'brain_busy'], [500, 'brain_failed']]) {
+    const res = await (await brain({ upstream })).askKo();
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).error, error, String(upstream));
+  }
+  const { askKo } = await brain();
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 402, message: 'no credits' } }), { status: 200 });
+  assert.equal((await (await askKo()).json()).error, 'brain_credits');
+});
+
+test('a stray line break in the key is harmless, and a passing hiccup gets one more try', async () => {
+  const { askKo, seen } = await brain({ env: { OPENROUTER_API_KEY: ' or-key\n' } });
+  assert.equal((await askKo()).status, 200);
+  assert.equal(seen.at(-1).init.headers.Authorization, 'Bearer or-key');
+  const flaky = await brain();
+  let calls = 0;
+  globalThis.fetch = async () => (++calls === 1 ? new Response('{}', { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: [{ type: 'text', text: 'In parts' }] } }] })));
+  assert.equal((await (await flaky.askKo()).json()).reply, 'In parts');
+  assert.equal(calls, 2);
+});
+
+test('each way of failing has its own name, and a refusal is not retried', async () => {
+  const { askKo } = await brain();
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new TypeError('bad'); };
+  assert.equal((await (await askKo()).json()).error, 'brain_network'); assert.equal(calls, 2);
+  globalThis.fetch = async () => { throw Object.assign(new Error('late'), { name: 'TimeoutError' }); };
+  assert.equal((await (await askKo()).json()).error, 'brain_timeout');
+  calls = 0; globalThis.fetch = async () => { calls++; return new Response('{}', { status: 401 }); };
+  assert.equal((await (await askKo()).json()).error, 'brain_key'); assert.equal(calls, 1);
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: null } }] }));
+  assert.equal((await (await askKo()).json()).error, 'brain_empty');
 });
