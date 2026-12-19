@@ -18,9 +18,9 @@ const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 export const PROVIDER = { zdr: true, data_collection: 'deny', sort: 'price' };
 const DEFAULT_CAP = 20, PER_MINUTE = 20, MAX_MESSAGE = 4000, MAX_HISTORY = 16, MAX_HISTORY_TEXT = 2000, MAX_TOKENS = 2000, ATTEMPTS = 2, TIMEOUT_MS = 40_000;
 
-// Why OpenRouter refused, in a word the apps can show. Its own message goes to the logs: it never holds your data.
+// Only log local error codes and the HTTP status. Provider messages may echo request content.
 export const refusal = (status) => (status === 401 ? 'brain_key' : status === 403 ? 'brain_forbidden' : status === 402 ? 'brain_credits' : status === 400 || status === 404 ? 'brain_model' : status === 429 ? 'brain_busy' : 'brain_failed');
-const logRefusal = async (res) => { let detail = ''; try { detail = String((await res.json()).error?.message || '').slice(0, 300); } catch (_) {} console.error('openrouter refused', res.status, detail); };
+
 
 const errorOf = (e) => (e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'brain_timeout' : 'brain_network');
 // A model may answer in a list of parts rather than one string.
@@ -110,15 +110,22 @@ export async function ask(env, user, body) {
         body: request,
       });
       if (res.ok) { data = await res.json(); break; }
-      await logRefusal(res);
       failure = refusal(res.status);
+      console.error('openrouter refused', res.status, failure);
       if (res.status < 500) break;
-    } catch (e) { console.error('openrouter unreachable', attempt, e && e.name, String(e && e.message).slice(0, 200)); failure = errorOf(e); }
+    } catch (e) {
+      failure = errorOf(e);
+      console.error('openrouter unreachable', attempt, failure);
+    }
   }
   if (!data) return { status: 502, error: failure };
-  if (data.error) { console.error('openrouter error', data.error.code, String(data.error.message || '').slice(0, 300)); return { status: 502, error: refusal(Number(data.error.code)) }; }
+  if (data.error) {
+    const error = refusal(Number(data.error.code));
+    console.error('openrouter error', error);
+    return { status: 502, error };
+  }
   const choice = data.choices && data.choices[0], reply = choice && !choice.error ? textOf(choice.message) : '';
-  if (!reply) console.error('openrouter empty', choice && choice.finish_reason, choice && choice.error && String(choice.error.message).slice(0, 300), data.model);
+  if (!reply) console.error('openrouter empty', 'brain_empty');
 
   // Even an empty answer may have cost something, so usage is recorded first.
   const u = (data && data.usage) || {}, cost = Number.isFinite(u.cost) ? u.cost : 0, at = Date.now(), seq = await reserve(db, user.email, 1);

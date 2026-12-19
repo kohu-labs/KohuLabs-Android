@@ -477,3 +477,24 @@ test('each way of failing has its own name, and a refusal is not retried', async
   globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: null } }] }));
   assert.equal((await (await askKo()).json()).error, 'brain_empty');
 });
+
+test('provider diagnostics keep local error codes and discard private text', async (t) => {
+  const { askKo } = await brain();
+  const logs = [];
+  t.mock.method(console, 'error', (...args) => logs.push(args));
+  const secret = 'private customer sentence';
+  for (const [status, payload, expected] of [
+    [401, { error: { message: secret } }, 'brain_key'],
+    [200, { error: { code: 402, message: secret } }, 'brain_credits'],
+    [200, { choices: [{ finish_reason: secret, error: { message: secret } }], model: secret }, 'brain_empty'],
+    [0, null, 'brain_network'],
+  ]) {
+    globalThis.fetch = async () => {
+      if (!status) throw new Error(secret);
+      return new Response(JSON.stringify(payload), { status });
+    };
+    assert.equal((await (await askKo()).json()).error, expected);
+    assert.ok(logs.some(args => args.includes(expected)));
+  }
+  assert.ok(!JSON.stringify(logs).includes(secret));
+});

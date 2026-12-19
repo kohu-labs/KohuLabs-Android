@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attention, chatOf, dateKey, dayView, langOf } from './day.js';
+import { copyFor, attention, chatOf, dateKey, dayView, langOf } from './day.js';
 
 const now = new Date(2026, 10, 5, 10, 0);
 const date = dateKey(now);
@@ -60,4 +60,12 @@ test('the chat is today’s, in order, without scripted or deleted lines', () =>
   const messages = { b: m('b', 'ko', 'Hello', 2), a: m('a', 'user', 'Hi', 1), key: m('key', 'ko', null, 3), gone: m('gone', 'user', 'x', 4, { deleted: 1 }), old: m('old', 'user', 'y', 0, { date: '2026-11-04' }) };
   assert.deepEqual(chatOf({ messages }, now).map((x) => [x.who, x.text]), [['user', 'Hi'], ['ko', 'Hello']]);
   assert.deepEqual(chatOf(null, now), []);
+});
+
+test('chat failures have localised explanations in both languages', () => {
+  for (const code of ["brain_not_configured","signed_out","offline","spend_cap","too_many","brain_key","brain_forbidden","brain_credits","brain_model","brain_busy","brain_timeout","brain_network","brain_empty","brain_failed","other"]) {
+    const en = copyFor('en').brainErrors[code], pt = copyFor('pt').brainErrors[code];
+    assert.ok(en && pt && en !== pt);
+    assert.ok(!en.includes('brain_') && !pt.includes('brain_'));
+  }
 });

@@ -583,6 +583,23 @@
     return { title: title ? title[0].toUpperCase() + title.slice(1) : '', estimate, due, ws };
   }
   // "today I work until 20:00", "tomorrow I start at 11", "friday off", "hoje trabalho até às 20", "amanhã começo às 11".
+  const brainErrors = {
+    brain_not_configured: ['Kō isn’t connected yet. Ask the administrator to configure OpenRouter.', 'O Kō ainda não está ligado. Pede ao administrador para configurar o OpenRouter.'],
+    signed_out: ['Sign in again to talk to Kō.', 'Volta a iniciar sessão para falar com o Kō.'],
+    offline: ['Check your internet connection and try again.', 'Verifica a ligação à Internet e tenta novamente.'],
+    spend_cap: ['I’ve reached this month’s spending limit. Try again next month.', 'Atingi o limite de gastos deste mês. Tenta novamente no próximo mês.'],
+    too_many: ['Too many requests. Try again in a minute.', 'Há demasiados pedidos. Tenta novamente daqui a um minuto.'],
+    brain_key: ['OpenRouter rejected the key. Ask the administrator to check it.', 'O OpenRouter recusou a chave. Pede ao administrador para a verificar.'],
+    brain_forbidden: ['The provider blocked this request. Check the provider settings.', 'O fornecedor bloqueou o pedido. Verifica as definições do fornecedor.'],
+    brain_credits: ['Check the OpenRouter balance and the key’s spending limit.', 'Verifica o saldo do OpenRouter e o limite de gastos da chave.'],
+    brain_model: ['OpenRouter rejected the request. Check the selected model.', 'O OpenRouter recusou o pedido. Verifica o modelo selecionado.'],
+    brain_busy: ['OpenRouter is busy. Try again in a minute.', 'O OpenRouter está ocupado. Tenta novamente daqui a um minuto.'],
+    brain_timeout: ['The model took too long to respond. Try again.', 'O modelo demorou demasiado a responder. Tenta novamente.'],
+    brain_network: ['Kō couldn’t reach OpenRouter. Try again shortly.', 'O Kō não conseguiu contactar o OpenRouter. Tenta novamente daqui a pouco.'],
+    brain_empty: ['The model returned an empty answer. Try rephrasing the question.', 'O modelo devolveu uma resposta vazia. Experimenta reformular a pergunta.'],
+    brain_failed: ['OpenRouter couldn’t answer. Try again shortly.', 'O OpenRouter não conseguiu responder. Tenta novamente daqui a pouco.'],
+    other: ['I couldn’t answer right now. Please try again.', 'Não consegui responder agora. Tenta novamente.'],
+  };
   const acceptPlan = /^(accept|ok,? (?:accept|plan)|aceit|aceito)/i;
   const planAgain = /plan (?:it |the day |today )?again|re-?plan|plan my day|planeia (?:de novo|outra vez|o dia)|replaneia/i;
   function parseHours(text) {
@@ -956,10 +973,9 @@
     koAnswered(res) {
       const say = (en, pt) => this.say(en, pt), q = this.asking || '';
       this.asking = null;
-      const text = res && res.reply ? res.reply
-        : res && res.error === 'spend_cap' ? say('I’ve reached this month’s spending limit, so I’m back to the basics until next month.', 'Cheguei ao limite de gastos deste mês, por isso fico pelo básico até ao próximo.') + ' ' + this.reply(q)
-        : res && /^brain_/.test(res.error) && res.error !== 'brain_not_configured' ? say(`My brain couldn’t answer (${res.error}), so here’s what I can do alone. `, `O meu cérebro não conseguiu responder (${res.error}), por isso vai o que sei sozinho. `) + this.reply(q)
-        : this.reply(q);
+      const code = res && res.error;
+      const explanation = Object.hasOwn(brainErrors, code) ? brainErrors[code] : brainErrors.other;
+      const text = res && res.reply ? res.reply : say(...explanation) + ' ' + this.reply(q);
       this.setState(s => ({ messages:[...s.messages, { who:'ko', text }], koState:'speaking' }));
       this.later(() => this.setState({ koState:'idle' }), 1600);
     }

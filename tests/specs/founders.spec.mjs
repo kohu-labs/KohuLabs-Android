@@ -182,6 +182,12 @@ test('in the Android app: only true things are shown, and Kō only says what it 
   await input.fill('write the board memo'); await page.keyboard.press('Enter');
   await expect(page.getByText(/^I can’t answer that yet/)).toBeVisible();
 
+  await page.evaluate(() => window.kohuFounders.koAnswered({ error: 'brain_timeout' }));
+  await expect(page.getByText(/^The model took too long to respond/)).toBeVisible();
+  await page.evaluate(() => window.kohuFounders.koAnswered({ error: 'brain_private_unknown' }));
+  await expect(page.getByText(/^I couldn’t answer right now/)).toBeVisible();
+  await expect(page.getByText(/brain_private_unknown/)).toHaveCount(0);
+
   // Stats: this week from the database; no Spend tab.
   await nav(1).click();
   await expect(page.getByText('4 chunks done.')).toBeVisible();
