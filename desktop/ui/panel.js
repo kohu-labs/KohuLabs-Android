@@ -1,17 +1,127 @@
 // The Today window, opened by clicking Kō. The day is read-only for now; the chat goes to his brain on the Worker.
 import { invoke, listen } from './bridge.js';
 import { chatOf, copyFor, dayKeyNow, dayView, langOf } from './day.js';
+import {
+  CUSTOM_LOOK_STARTERS,
+  applyDesktopLook,
+  deriveCustomTokens,
+  hexToRgb,
+  loadDesktopLook,
+  normalizeHex,
+  rgbToHex,
+  saveDesktopLook,
+} from './custom-look.js';
 
 const app = document.getElementById('app'), form = document.getElementById('chat'), input = document.getElementById('ask'), sendButton = document.getElementById('send');
 let account = null, day = null, busy = false, offline = false, signing = false, problem = '';
 let pending = null, chatError = '', scrollToChat = false; // the form lives outside what render() replaces, so what you're typing survives
+let rgbOpen = false, customLook = loadDesktopLook();
+applyDesktopLook(customLook);
 
 // Everything from Calendar and Gmail goes in as text, never as HTML.
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) { if (k === 'on') el.addEventListener('click', v); else if (k === 'disabled') el.disabled = !!v; else el.setAttribute(k, v); }
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'on') el.addEventListener('click', v);
+    else if (k === 'onInput') el.addEventListener('input', v);
+    else if (k === 'disabled') el.disabled = !!v;
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v);
+  }
   el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return el;
+}
+
+function setDesktopLook(next) {
+  const activeField = document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute('data-rgb-field') : null;
+  const selStart = activeField && typeof document.activeElement.selectionStart === 'number' ? document.activeElement.selectionStart : null;
+  customLook = saveDesktopLook(next);
+  applyDesktopLook(customLook);
+  render();
+  if (activeField) {
+    const el = app.querySelector(`[data-rgb-field="${activeField}"]`);
+    if (el) {
+      el.focus();
+      if (selStart !== null && typeof el.setSelectionRange === 'function') {
+        try { el.setSelectionRange(selStart, selStart); } catch (_) { /* ignore */ }
+      }
+    }
+  }
+}
+
+function buildRgbPanel(lang) {
+  const isPt = lang === 'pt';
+  const active = customLook || CUSTOM_LOOK_STARTERS[0].colors;
+  const derived = deriveCustomTokens(active);
+  const slots = [
+    ['bg', isPt ? 'Fundo' : 'Background'],
+    ['surface', isPt ? 'Janelas' : 'Windows'],
+    ['brand', isPt ? 'Contorno' : 'Contour'],
+  ];
+  const patch = (key, hex) => setDesktopLook({ ...active, [key]: hex });
+  return h('div', { class: 'rgb-box', 'data-rgb-panel': '1' },
+    h('div', { class: 'rgb-box-head' },
+      h('strong', {}, isPt ? 'Cores RGB personalizadas' : 'Custom RGB colours'),
+      h('span', { class: 'rgb-badge' }, `AA ${derived.inkContrastSurface.toFixed(1)}:1`),
+    ),
+    h('div', { class: 'rgb-starters' },
+      CUSTOM_LOOK_STARTERS.map((s) => {
+        const match = Boolean(customLook && customLook.bg === s.colors.bg && customLook.surface === s.colors.surface && customLook.brand === s.colors.brand);
+        return h('button', {
+          type: 'button',
+          class: `rgb-pill${match ? ' on' : ''}`,
+          'data-rgb-starter': s.id,
+          on: () => setDesktopLook({ ...s.colors }),
+        },
+        h('span', { class: 'rgb-dots', 'aria-hidden': 'true' },
+          h('i', { style: `background:${s.colors.bg}` }),
+          h('i', { style: `background:${s.colors.surface}` }),
+          h('i', { style: `background:${s.colors.brand}` }),
+        ),
+        isPt ? s.pt : s.en);
+      }),
+    ),
+    ...slots.map(([key, label]) => {
+      const hex = active[key];
+      const rgb = hexToRgb(hex);
+      return h('div', { class: 'rgb-row' },
+        h('label', {}, label),
+        h('input', {
+          type: 'color',
+          value: hex,
+          'data-rgb-field': `${key}-color`,
+          'aria-label': label,
+          onInput: (e) => { const norm = normalizeHex(e.target.value); if (norm) patch(key, norm); },
+        }),
+        h('input', {
+          type: 'text',
+          value: hex,
+          maxlength: '7',
+          'data-rgb-field': `${key}-hex`,
+          'aria-label': `${label} hex`,
+          onInput: (e) => { const norm = normalizeHex(e.target.value); if (norm) patch(key, norm); },
+        }),
+        ...(['r', 'g', 'b'].map((ch) => h('span', { class: 'rgb-ch' },
+          ch.toUpperCase(),
+          h('input', {
+            type: 'number',
+            min: '0',
+            max: '255',
+            value: String(rgb[ch]),
+            'data-rgb-field': `${key}-${ch}`,
+            'aria-label': `${label} ${ch.toUpperCase()}`,
+            onInput: (e) => {
+              const n = Number(e.target.value);
+              if (!Number.isFinite(n)) return;
+              const nextRgb = { ...rgb, [ch]: n };
+              patch(key, rgbToHex(nextRgb.r, nextRgb.g, nextRgb.b));
+            },
+          }),
+        ))),
+      );
+    }),
+    customLook ? h('div', {}, h('button', { type: 'button', class: 'link', on: () => setDesktopLook(null) }, isPt ? 'Repor predefinição' : 'Reset to default')) : null,
+  );
 }
 
 function render() {
@@ -44,8 +154,10 @@ function render() {
       shown.map((m) => h('p', { class: `say ${m.who}` }, m.text)),
       pending ? h('p', { class: 'say ko wait' }, t.thinking) : null,
       chatError ? h('p', { class: 'say ko warn', role: 'alert' }, Object.hasOwn(t.brainErrors, chatError) ? t.brainErrors[chatError] : t.brainErrors.other) : null)) : null,
+    rgbOpen ? buildRgbPanel(lang) : null,
     offline ? h('p', { class: 'note warn', role: 'status' }, t.offline) : h('p', { class: 'note' }, t.readOnly),
     h('footer', {}, syncTime && !busy ? h('span', {}, t.synced(syncTime)) : null, h('span', { class: 'sp' }),
+      h('button', { class: 'link', on: () => { rgbOpen = !rgbOpen; render(); } }, lang === 'pt' ? 'Cores RGB' : 'RGB colours'),
       h('button', { class: 'link', disabled: busy, on: refresh }, busy ? t.refreshing : t.refresh), h('button', { class: 'link', on: signOut }, t.signOut)),
   );
   if (scrollToChat) { scrollToChat = false; const end = document.getElementById('thread'); if (end) end.scrollIntoView({ block: 'end' }); } else app.scrollTop = keptScroll;
