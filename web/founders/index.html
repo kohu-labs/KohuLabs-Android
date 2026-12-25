@@ -21,7 +21,7 @@
      <x-import> places a Kohu UI component (Kō, the stage bar, a KPI tile). See dc.js. -->
 <template id="ko-phone">
   <div class="kf-bezel">
-  <div data-theme="dark" class="k-root kf-screen">
+  <div data-theme="{{ themePolarity }}" style="{{ customLookStyle }}" class="k-root kf-screen">
     <div class="kf-status" aria-hidden="true" style="flex:none;height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font:500 13px var(--font-sans);position:relative">
       <span>9:41</span>
       <i style="position:absolute;left:50%;top:10px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#05060a;box-shadow:0 0 0 1px rgba(255,255,255,0.08)"></i>
@@ -42,7 +42,7 @@
           <sc-if value="{{ isStep0 }}">
             <div style="flex:1;display:flex;flex-direction:column;gap:22px">
               <div style="display:flex;justify-content:center;margin-top:10px">
-                <x-import component-from-global-scope="KohuUI.Signal" size="{{ 250 }}" theme="dark" mood="happy"></x-import>
+                <x-import component-from-global-scope="KohuUI.Signal" size="{{ 250 }}" theme="{{ themePolarity }}" mood="happy"></x-import>
               </div>
               <div class="k-mono" style="display:flex;align-items:center;gap:10px;color:var(--muted)"><i class="k-status-dot"></i>Kohu Labs · Kō</div>
               <h1 style="margin:0;font-size:48px;font-weight:800;line-height:0.9;letter-spacing:-0.045em;text-wrap:balance">{{ t.welA }} <span style="color:var(--accent)">{{ t.welB }}</span></h1>
@@ -139,7 +139,7 @@
       <sc-if value="{{ isHomeKo }}">
         <div ref="{{ stageRef }}" style="position:absolute;left:0;right:0;top:50px;bottom:0;overflow:hidden">
           <div ref="{{ koRef }}" onClick="{{ toggleHome }}" style="position:absolute;left:0;top:0;width:200px;height:200px;z-index:2;cursor:pointer;will-change:transform">
-            <x-import component-from-global-scope="KohuUI.Signal" size="{{ 200 }}" theme="dark" mood="{{ homeMood }}" state="{{ homeState }}"></x-import>
+            <x-import component-from-global-scope="KohuUI.Signal" size="{{ 200 }}" theme="{{ themePolarity }}" mood="{{ homeMood }}" state="{{ homeState }}"></x-import>
           </div>
           <sc-if value="{{ homeClosed }}">
             <sc-if value="{{ homeNote }}"><button class="kf-note" onClick="{{ openNote }}">{{ homeNote }}</button></sc-if>
@@ -435,7 +435,7 @@
               <span class="k-mono" style="color:var(--muted);font-size:10px">{{ modelName }}</span>
               <button class="k-lang" onClick="{{ toggleLang }}" style="background:none;font:inherit;cursor:pointer;min-height:32px;min-width:40px;pointer-events:auto">{{ otherLang }}</button>
             </div>
-            <div style="position:relative;z-index:6;pointer-events:auto"><x-import component-from-global-scope="KohuUI.Signal" size="{{ 170 }}" theme="dark" mood="happy" state="{{ koState }}"></x-import></div>
+            <div style="position:relative;z-index:6;pointer-events:auto"><x-import component-from-global-scope="KohuUI.Signal" size="{{ 170 }}" theme="{{ themePolarity }}" mood="happy" state="{{ koState }}"></x-import></div>
             <span class="k-mono" style="display:flex;align-items:center;gap:8px"><i style="width:8px;height:8px;border-radius:50%;background:{{ koDot }}"></i>{{ koStatus }}</span>
             <span style="font-size:12px;color:var(--muted);text-align:center">{{ koHint }}</span>
           </div>
@@ -734,7 +734,45 @@
           <div>
             <div class="k-mono" style="color:var(--accent);margin-bottom:6px">03 <span style="color:var(--muted)">· {{ t.sApp }}</span></div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line)"><span style="font-weight:600">{{ t.sLang }}</span><div style="display:flex;gap:4px"><sc-for list="{{ langOpts }}" as="o"><button class="{{ o.cls }}" onClick="{{ o.onClick }}" style="white-space:nowrap">{{ o.label }}</button></sc-for></div></div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><span style="font-weight:600">{{ t.sTheme }}</span><span class="k-mono" style="color:var(--muted)">{{ t.dark }}</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+              <span style="font-weight:600">{{ t.sTheme }}</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="k-mono" style="color:var(--muted)" data-testid="theme-label">{{ themeLabel }}</span>
+                <sc-if value="{{ hasCustomLook }}"><button class="k-chip" data-rgb-reset="1" onClick="{{ resetCustomLook }}" style="padding:4px 8px;font-size:11px">{{ t.resetDefault }}</button></sc-if>
+              </div>
+            </div>
+            <div class="kf-rgb" data-testid="custom-rgb-panel">
+              <div class="kf-rgb-head">
+                <div>
+                  <div style="font-weight:600;font-size:14px">{{ t.customRgb }}</div>
+                  <div style="color:var(--muted);font-size:12px;margin-top:2px">{{ t.customRgbNote }}</div>
+                </div>
+                <span class="kf-rgb-badge" data-testid="rgb-ratio">{{ rgbRatioLabel }}</span>
+              </div>
+              <div class="kf-rgb-starters">
+                <sc-for list="{{ rgbStarters }}" as="s">
+                  <button class="{{ s.cls }}" data-rgb-starter="{{ s.id }}" onClick="{{ s.onClick }}">
+                    <span class="kf-rgb-dots"><i style="background:{{ s.bg }}"></i><i style="background:{{ s.surface }}"></i><i style="background:{{ s.brand }}"></i></span>
+                    <span>{{ s.label }}</span>
+                  </button>
+                </sc-for>
+              </div>
+              <sc-for list="{{ rgbSlots }}" as="slot">
+                <div class="kf-rgb-slot">
+                  <span style="font-weight:600;font-size:12px">{{ slot.label }}</span>
+                  <div class="kf-rgb-slot-row">
+                    <input class="kf-rgb-picker" type="color" value="{{ slot.hex }}" aria-label="{{ slot.label }}" onChange="{{ slot.onHex }}">
+                    <input class="kf-rgb-hex" type="text" value="{{ slot.hexInput }}" data-rgb-hex="{{ slot.key }}" aria-label="{{ slot.label }} hex" maxlength="7" spellcheck="false" onChange="{{ slot.onHex }}">
+                    <label class="kf-rgb-ch">R<input type="number" min="0" max="255" value="{{ slot.r }}" data-rgb-ch="{{ slot.key }}-r" onChange="{{ slot.onR }}"></label>
+                    <label class="kf-rgb-ch">G<input type="number" min="0" max="255" value="{{ slot.g }}" data-rgb-ch="{{ slot.key }}-g" onChange="{{ slot.onG }}"></label>
+                    <label class="kf-rgb-ch">B<input type="number" min="0" max="255" value="{{ slot.b }}" data-rgb-ch="{{ slot.key }}-b" onChange="{{ slot.onB }}"></label>
+                  </div>
+                </div>
+              </sc-for>
+              <sc-for list="{{ rgbWarnings }}" as="w">
+                <p class="kf-rgb-warn">{{ w.text }}</p>
+              </sc-for>
+            </div>
           </div>
           <button class="k-btn k-btn-ghost" onClick="{{ signOut }}" style="width:100%;justify-content:center">{{ t.signOut }}</button>
         </div>
@@ -889,7 +927,7 @@
         <sc-if value="{{ wakeAwake }}">
           <div style="display:grid;gap:14px;padding:18px;background:var(--surface);border:1px solid var(--accent);border-radius:var(--radius-sharp)">
             <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
-              <div style="position:relative;z-index:6"><x-import component-from-global-scope="KohuUI.Signal" size="{{ 170 }}" theme="dark" mood="happy" state="{{ wakeSignal }}"></x-import></div>
+              <div style="position:relative;z-index:6"><x-import component-from-global-scope="KohuUI.Signal" size="{{ 170 }}" theme="{{ themePolarity }}" mood="happy" state="{{ wakeSignal }}"></x-import></div>
               <div style="display:grid;gap:4px;justify-items:center"><span class="k-mono" style="display:flex;align-items:center;gap:8px"><i style="width:8px;height:8px;border-radius:50%;background:{{ wakeDot }}"></i>{{ wakeStatus }}</span><span class="k-mono" style="color:var(--muted);font-size:10px">{{ t.wOnDevice }}</span></div>
             </div>
             <div style="font-size:22px;font-weight:700;line-height:1.15;letter-spacing:-0.02em;min-height:52px;text-align:center">{{ wakeHeard }}<span style="color:var(--accent)">{{ wakeCaret }}</span></div>
@@ -914,7 +952,7 @@
             <div style="font-size:112px;font-weight:800;letter-spacing:-0.06em;line-height:0.85;font-variant-numeric:tabular-nums">{{ ringTime }}</div>
             <span class="k-mono" style="color:var(--muted)">{{ t.ringDate }}</span>
           </div>
-          <div style="flex:1;display:flex;align-items:center;justify-content:center"><x-import component-from-global-scope="KohuUI.Signal" size="{{ 200 }}" theme="dark" mood="happy" state="speaking"></x-import></div>
+          <div style="flex:1;display:flex;align-items:center;justify-content:center"><x-import component-from-global-scope="KohuUI.Signal" size="{{ 200 }}" theme="{{ themePolarity }}" mood="happy" state="speaking"></x-import></div>
           <span class="k-mono" style="color:var(--muted);text-align:center;font-size:10px">{{ ringNote }}</span>
           <div style="display:grid;gap:8px">
             <button class="k-btn k-btn-primary" onClick="{{ ringUp }}" style="width:100%;justify-content:center">{{ t.ringUp }}</button>
@@ -950,6 +988,7 @@
 
 <script src="../js/signal.js"></script>
 <script src="dc.js"></script>
+<script src="custom-look.js"></script>
 <script src="founders.js"></script>
 </body>
 </html>

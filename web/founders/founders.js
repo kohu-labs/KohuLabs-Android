@@ -35,7 +35,7 @@
       hello:'Morning, João. You have 9 chunks today and 2 are done. Want me to split anything bigger?',
       chips:['Split the investor update','What\u2019s next?','Move my calls to the afternoon'],
       inboxEyebrow:'Nudges from Kō', inbox:n=>n?`${n} nudge${n>1?'s':''}.`:'All clear.', inboxB:n=>n?'Decide when you have a minute.':'Kō will nudge you if something slips.',
-      founder:'Founder', sModel:'Model', sKey:'OpenRouter key', connected:'Connected', sChunk:'Chunk length', sNudges:'Proactive nudges', sApp:'App', sLang:'Language', sTheme:'Theme', dark:'Dark', signOut:'Sign out',
+      founder:'Founder', sModel:'Model', sKey:'OpenRouter key', connected:'Connected', sChunk:'Chunk length', sNudges:'Proactive nudges', sApp:'App', sLang:'Language', sTheme:'Theme', dark:'Dark', light:'Light', customRgb:'Custom RGB colours', customRgbNote:'Pick background, windows, and contour. Text contrast adjusts automatically.', bgLabel:'Background', winLabel:'Windows', contourLabel:'Contour & highlight', customActive:'Custom RGB', resetDefault:'Reset', warnOpposite:'Light and dark surfaces mixed; text stays readable on windows.', warnClose:'Background and windows are very close; stronger borders added.', warnSubtle:'Contour colour is subtle against background; text contrast stays high.', signOut:'Sign out',
       welA:'Your day.', welB:'In small pieces.', welBody:'Kō plans with you, splits big work into chunks you can finish, and wakes up when you call him.', signIn:'Continue with Google Workspace', oauthNote:'OAuth 2.0 with PKCE. Tokens live in the Android Keystore, no password ever touches the app.', chooseAcc:'Choose an account', toContinue:'to continue to Kō', otherAcc:'Use another account', consentTitle:'Kō wants to access your account', scopes:['See your name and email','See and edit your calendar events','Read email subjects to spot deadlines'], revokeNote:'You can revoke access anytime in Settings.', cancel:'Cancel', allow:'Allow', signingIn:'Signing in', signedIn:'Signed in', connectOR:'Connect OpenRouter', orTitle:'Authorize Kō', orBody:'Kō gets his own OpenRouter key with a monthly spend cap. You can change the cap anytime.', authorize:'Authorize', creatingKey:'Creating key', perMonth:'/ month',
       sAccount:'Account', scopeRows:[['Calendar','Read and write'],['Gmail','Subjects only'],['Session','Keystore · 89 days']], revokeAll:'Revoke all access', revoke:'Revoke',
       statsTabs:['Focus','Spend'], spEyebrow:'OpenRouter · October', spA:m=>m+' this month.', spB:m=>m+' left.', spProjected:'Projected', spCap:'Cap', spDaily:'Daily spend, last 14 days', spByModel:'By model', spByUse:'By use', uses:['Chat and voice','Task splitting','Nudges'], spK:['Today','Requests','Per day','Tokens'], spN:['vs daily avg','this month','average','this month'], spCapLabel:'Monthly cap', spInsight:'Nudges run on Sonnet. Moving them to Gemini would save about $5 a month.',
@@ -52,7 +52,7 @@
       hello:'Bom dia, João. Tens 9 blocos hoje e 2 estão feitos. Queres que divida alguma coisa maior?',
       chips:['Divide o update a investidores','O que vem a seguir?','Passa as chamadas para a tarde'],
       inboxEyebrow:'Avisos do Kō', inbox:n=>n?`${n} aviso${n>1?'s':''}.`:'Tudo em ordem.', inboxB:n=>n?'Decide quando tiveres um minuto.':'O Kō avisa se algo escapar.',
-      founder:'Fundador', sModel:'Modelo', sKey:'Chave OpenRouter', connected:'Ligada', sChunk:'Duração dos blocos', sNudges:'Avisos proativos', sApp:'App', sLang:'Idioma', sTheme:'Tema', dark:'Escuro', signOut:'Terminar sessão',
+      founder:'Fundador', sModel:'Modelo', sKey:'Chave OpenRouter', connected:'Ligada', sChunk:'Duração dos blocos', sNudges:'Avisos proativos', sApp:'App', sLang:'Idioma', sTheme:'Tema', dark:'Escuro', light:'Claro', customRgb:'Cores RGB personalizadas', customRgbNote:'Escolhe fundo, janelas e contorno. O contraste do texto ajusta-se automaticamente.', bgLabel:'Fundo', winLabel:'Janelas', contourLabel:'Contorno e destaque', customActive:'RGB personalizado', resetDefault:'Repor', warnOpposite:'Superfícies claras e escuras misturadas; o texto mantém-se legível nas janelas.', warnClose:'Fundo e janelas muito próximos; contornos reforçados automaticamente.', warnSubtle:'A cor do contorno é subtil sobre o fundo; o contraste do texto mantém-se alto.', signOut:'Terminar sessão',
       welA:'O teu dia.', welB:'Em pequenos blocos.', welBody:'O Kō planeia contigo, divide o trabalho grande em blocos que consegues acabar e acorda quando o chamas.', signIn:'Continuar com Google Workspace', oauthNote:'OAuth 2.0 com PKCE. Os tokens ficam no Android Keystore, nenhuma palavra-passe passa pela app.', chooseAcc:'Escolha uma conta', toContinue:'para continuar para Kō', otherAcc:'Usar outra conta', consentTitle:'Kō quer aceder à sua conta', scopes:['Ver o seu nome e email','Ver e editar eventos do calendário','Ler assuntos de email para detetar prazos'], revokeNote:'Pode revogar o acesso a qualquer momento nas Definições.', cancel:'Cancelar', allow:'Permitir', signingIn:'A entrar', signedIn:'Sessão iniciada', connectOR:'Ligar OpenRouter', orTitle:'Autorizar Kō', orBody:'O Kō recebe uma chave OpenRouter própria com limite mensal de gastos. Podes mudar o limite quando quiseres.', authorize:'Autorizar', creatingKey:'A criar chave', perMonth:'/ mês',
       sAccount:'Conta', scopeRows:[['Calendário','Ler e escrever'],['Gmail','Só assuntos'],['Sessão','Keystore · 89 dias']], revokeAll:'Revogar todos os acessos', revoke:'Revogar',
       statsTabs:['Foco','Gastos'], spEyebrow:'OpenRouter · outubro', spA:m=>m+' este mês.', spB:m=>'Restam '+m+'.', spProjected:'Previsto', spCap:'Limite', spDaily:'Gasto diário, últimos 14 dias', spByModel:'Por modelo', spByUse:'Por uso', uses:['Chat e voz','Divisão de tarefas','Avisos'], spK:['Hoje','Pedidos','Por dia','Tokens'], spN:['vs média diária','este mês','média','este mês'], spCapLabel:'Limite mensal', spInsight:'Os avisos usam o Sonnet. Passá-los para o Gemini poupa cerca de 5 $ por mês.',
@@ -171,9 +171,14 @@
   const fmt = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
 
   class Component extends DC.DCLogic {
-    state = { homeView:null, homeOpen:null, tilesIn:false, beh:'stroll', lost:false, feedTarget:'personal', goalsDone:['g4'], guardOn:true, guardAuto:true, guardVip:true, vipOff:[], released:false, slipPick:{}, feel:null, meetTab:null, meetOff:[], meetMade:false, recapSent:false, folDone:[], nudgedThem:[], alarms:ALARMS, ringPhase:null, snoozed:false, mode:null, fed:[], feedInput:'', feedNote:null, feedListening:false, mcp:undefined, mcpUrl:'https://mcp.stripe.com', mcpAuth:0, mcpOff:[], mcpPermNew:1, stripe:false, srvOn:{ gw:true, linear:true, notion:true }, srvPerm:{ notion:0 }, provider:'or', localOn:false, host:0, localModel:0, wakePhase:null, heardN:0, screen:null, lang:null, step:null, oauth:undefined, orConnected:null, cap:1, scopeOff:[], done:['c1','c2','p1','r1'], skipped:[], split:{}, elapsed:708, model:0, wake:[0,1], lock:true, nudgesOn:true, chunk:1, dismissed:[], input:'', koState:'idle', messages:[{ who:'ko', key:'hello' }] };
+    state = { homeView:null, homeOpen:null, tilesIn:false, beh:'stroll', lost:false, feedTarget:'personal', goalsDone:['g4'], guardOn:true, guardAuto:true, guardVip:true, vipOff:[], released:false, slipPick:{}, feel:null, meetTab:null, meetOff:[], meetMade:false, recapSent:false, folDone:[], nudgedThem:[], alarms:ALARMS, ringPhase:null, snoozed:false, mode:null, fed:[], feedInput:'', feedNote:null, feedListening:false, mcp:undefined, mcpUrl:'https://mcp.stripe.com', mcpAuth:0, mcpOff:[], mcpPermNew:1, stripe:false, srvOn:{ gw:true, linear:true, notion:true }, srvPerm:{ notion:0 }, provider:'or', localOn:false, host:0, localModel:0, wakePhase:null, heardN:0, screen:null, lang:null, customLook:undefined, rgbDraft:null, step:null, oauth:undefined, orConnected:null, cap:1, scopeOff:[], done:['c1','c2','p1','r1'], skipped:[], split:{}, elapsed:708, model:0, wake:[0,1], lock:true, nudgesOn:true, chunk:1, dismissed:[], input:'', koState:'idle', messages:[{ who:'ko', key:'hello' }] };
     logRef = DC.createRef();
     timers = [];
+    customLookV() {
+      const CL = window.KohuCustomLook;
+      const raw = this.state.customLook !== undefined ? this.state.customLook : (this.props.customLook ?? null);
+      return CL ? CL.sanitizeCustomLook(raw) : null;
+    }
     wakeUp = () => {
       const txt = T[this.lang()].wHeard; this.setState({ wakePhase:'listening', heardN:0 });
       let n = 0; const step = () => { n++; this.setState({ heardN:n }); if (n < txt.length) this.later(step, 55); else { this.later(() => this.setState({ wakePhase:'thinking' }), 500); this.later(() => this.setState({ wakePhase:'speaking' }), 1500); this.later(() => this.setState({ wakePhase:'answered' }), 3200); } };
@@ -509,6 +514,61 @@
         micBorder: S.koState==='listening' ? 'var(--accent)' : 'var(--line)', micBg: S.koState==='listening' ? 'var(--accent)' : 'transparent', micColor: S.koState==='listening' ? 'var(--accent-ink)' : 'var(--ink)',
         isInboxX:false, nudges, inboxA: t.inbox(nudges.length), inboxB: t.inboxB(nudges.length),
         navItems: tabs.map(([k,label]) => { const on = activeTab === k; return { label, isKo:k==='ko', isTab:k!=='ko', hasBadge: k==='inbox' && nudges.length>0 && S.nudgesOn, color: on ? 'var(--ink)' : 'var(--muted)', bar: on ? 'var(--accent)' : 'transparent', ring: on ? 'var(--accent)' : 'var(--line)', eye: on ? 'var(--acid)' : 'var(--ink)', onClick: k === 'home' ? () => this.setState({ screen:'home', homeView: this.props.homeVariant ? null : 'ko', homeOpen:false, tilesIn:false }) : () => this.go(k) }; }),
+        ...(() => {
+          const CL = window.KohuCustomLook;
+          const customLook = this.customLookV();
+          const derived = CL && customLook ? CL.deriveCustomTokens(customLook) : null;
+          const active = customLook || (CL ? CL.STARTERS[0].colors : { bg:'#090b11', surface:'#0f131d', brand:'#5b7bff' });
+          const display = derived || (CL ? CL.deriveCustomTokens(active) : null);
+          const draft = S.rgbDraft || {};
+          const setHex = (key, raw) => {
+            const norm = CL ? CL.normalizeHex(raw) : null;
+            if (norm) {
+              const nextDraft = { ...draft };
+              delete nextDraft[key];
+              this.setState({ customLook: { ...active, [key]: norm }, rgbDraft: Object.keys(nextDraft).length ? nextDraft : null });
+            } else {
+              this.setState({ rgbDraft: { ...draft, [key]: raw } });
+            }
+          };
+          const setCh = (key, ch, raw) => {
+            if (!CL) return;
+            const n = Number(raw);
+            if (!Number.isFinite(n)) return;
+            const rgb = CL.hexToRgb(active[key]);
+            rgb[ch] = CL.clampByte(n);
+            const nextDraft = { ...draft };
+            delete nextDraft[key];
+            this.setState({ customLook: { ...active, [key]: CL.rgbToHex(rgb.r, rgb.g, rgb.b) }, rgbDraft: Object.keys(nextDraft).length ? nextDraft : null });
+          };
+          const warnCopy = { opposite: t.warnOpposite, close: t.warnClose, subtle: t.warnSubtle };
+          return {
+            themePolarity: derived ? derived.polarity : 'dark',
+            customLookStyle: CL && derived ? CL.toInlineStyle(derived) : '',
+            themeLabel: derived ? `${t.customActive} · ${derived.polarity === 'light' ? t.light : t.dark}` : t.dark,
+            hasCustomLook: !!derived,
+            rgbRatioLabel: display ? `AA ${display.inkContrastSurface.toFixed(1)}:1` : 'AA',
+            resetCustomLook: () => this.setState({ customLook: null, rgbDraft: null }),
+            rgbStarters: CL ? CL.STARTERS.map(s => {
+              const on = !!customLook && customLook.bg === s.colors.bg && customLook.surface === s.colors.surface && customLook.brand === s.colors.brand;
+              return { id: s.id, label: L ? s.pt : s.en, bg: s.colors.bg, surface: s.colors.surface, brand: s.colors.brand, cls: 'kf-rgb-starter' + (on ? ' is-on' : ''), onClick: () => this.setState({ customLook: { ...s.colors }, rgbDraft: null }) };
+            }) : [],
+            rgbSlots: CL ? [['bg', t.bgLabel], ['surface', t.winLabel], ['brand', t.contourLabel]].map(([key, label]) => {
+              const hex = active[key];
+              const rgb = CL.hexToRgb(hex);
+              return {
+                key, label, hex,
+                hexInput: draft[key] !== undefined ? draft[key] : hex,
+                r: String(rgb.r), g: String(rgb.g), b: String(rgb.b),
+                onHex: e => setHex(key, e.target.value),
+                onR: e => setCh(key, 'r', e.target.value),
+                onG: e => setCh(key, 'g', e.target.value),
+                onB: e => setCh(key, 'b', e.target.value),
+              };
+            }) : [],
+            rgbWarnings: (derived ? derived.warnings : []).map(w => ({ text: warnCopy[w] || w })),
+          };
+        })(),
       };
     }
   }
@@ -520,7 +580,8 @@
   const props = {
     screen: saved.signedIn ? 'home' : 'onboarding',
     mode: 'general',
-    lang: saved.lang || (/^pt\b/i.test(navigator.language || '') ? 'pt' : 'en')
+    lang: saved.lang || (/^pt\b/i.test(navigator.language || '') ? 'pt' : 'en'),
+    customLook: window.KohuCustomLook ? window.KohuCustomLook.sanitizeCustomLook(saved.customLook) : null
   };
   const NUM = ['step'], BOOL = ['homeOpen', 'orConnected'];
   new URLSearchParams(location.search).forEach((v, k) => {
@@ -543,7 +604,7 @@
     en: { d:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], dl:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'], m:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], ml:['January','February','March','April','May','June','July','August','September','October','November','December'] },
     pt: { d:['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'], dl:['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'], m:['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'], ml:['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'] }
   };
-  const SETTINGS = ['lang','mode','chunk','cap','model','nudgesOn','lock','wake','guardOn','guardAuto','guardVip','vipOff','provider','localOn','host','localModel','srvOn','srvPerm','stripe','mcpOff','scopeOff','orConnected','feedTarget'];
+  const SETTINGS = ['lang','mode','customLook','chunk','cap','model','nudgesOn','lock','wake','guardOn','guardAuto','guardVip','vipOff','provider','localOn','host','localModel','srvOn','srvPerm','stripe','mcpOff','scopeOff','orConnected','feedTarget'];
   const PILL = { decision:'k-pill k-pill-build', risk:'k-pill k-pill-live', info:'k-pill' };
   const fill = (arr, items) => { arr.length = 0; arr.push(...items); };
   const PULL_AT = 80; // px to drag before a release refreshes
@@ -912,7 +973,7 @@
       if (day) this.setState({ screen:'home', homeView:'ko', homeOpen:false, step:0, oauth:null });
       else if (this.stepV() === 0) this.setState({ oauth:null, step:1 });
     }
-    settingValue(k) { return k === 'lang' ? this.lang() : k === 'mode' ? this.mode() : k === 'orConnected' ? this.orV() : this.state[k]; }
+    settingValue(k) { return k === 'lang' ? this.lang() : k === 'mode' ? this.mode() : k === 'orConnected' ? this.orV() : k === 'customLook' ? this.customLookV() : this.state[k]; }
     snap() {
       const S = this.state, cur = this.chunks().find(c => c.isNow);
       return { fed:S.fed.slice(), split:{ ...S.split }, done:S.done.slice(), skipped:S.skipped.slice(), cur:cur ? cur.id : null, goalsDone:S.goalsDone.slice(),
@@ -1031,6 +1092,7 @@
     }
     componentDidMount() {
       super.componentDidMount();
+      if (window.KohuCustomLook) window.KohuCustomLook.syncDocument(this.customLookV());
       if (!day) return;
       this.persist(); // the current chunk's start, at once
       if (typeof phone.loadLinks === 'function') phone.loadLinks();
@@ -1057,12 +1119,20 @@
     }
     componentDidUpdate() {
       super.componentDidUpdate();
+      const customLook = this.customLookV();
+      if (window.KohuCustomLook) window.KohuCustomLook.syncDocument(customLook);
       if (day) this.persist();
       const lang = this.lang(), scr = this.scr();
       document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en';
       // Signed in once the app itself has moved past onboarding (Plan my day); Sign out goes back to it.
       const signedIn = scr !== 'onboarding' && (!!saved.signedIn || this.state.screen != null);
-      if (lang !== saved.lang || signedIn !== saved.signedIn) { saved.lang = lang; saved.signedIn = signedIn; save(saved); }
+      const customChanged = JSON.stringify(customLook) !== JSON.stringify(saved.customLook || null);
+      if (lang !== saved.lang || signedIn !== saved.signedIn || customChanged) {
+        saved.lang = lang;
+        saved.signedIn = signedIn;
+        saved.customLook = customLook;
+        save(saved);
+      }
     }
   }
 
@@ -1071,6 +1141,7 @@
 
   // The phone is the whole screen in the app, whatever its size (no frame, no drawn status bar).
   if (phone) document.documentElement.classList.add('kf-native');
+  if (window.KohuCustomLook) window.KohuCustomLook.syncDocument(props.customLook);
   DC.fontUrl = '../assets/fonts/dm-mono-latin-500-normal.woff2';
   document.documentElement.lang = props.lang === 'pt' ? 'pt-PT' : 'en';
   window.kohuFounders = DC.mount(App, props, document.getElementById('app'), document.getElementById('ko-phone'));

@@ -55,3 +55,19 @@ footer .sp { flex: 1; min-width: 0; }
 .link { padding: 3px 0; background: none; border: 0; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .link:hover { color: var(--ink); }
 .link[disabled] { cursor: default; text-decoration: none; }
+.rgb-box { margin-top: 14px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; }
+.rgb-box-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rgb-box-head strong { font-size: 13px; }
+.rgb-badge { padding: 2px 7px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font: 500 10px "DM Mono", ui-monospace, monospace; }
+.rgb-starters { display: flex; flex-wrap: wrap; gap: 5px; }
+.rgb-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 99px; background: var(--bg); color: var(--ink); font-size: 11.5px; }
+.rgb-pill.on { border-color: var(--accent); }
+.rgb-dots { display: inline-flex; gap: 2px; }
+.rgb-dots i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--line); display: block; }
+.rgb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+.rgb-row label { font-size: 12px; font-weight: 600; min-width: 110px; }
+.rgb-row input[type="color"] { width: 28px; height: 26px; padding: 1px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.rgb-row input[type="text"] { width: 72px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font: 400 11.5px "DM Mono", ui-monospace, monospace; }
+.rgb-row input[type="number"] { width: 44px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font: 400 11.5px "DM Mono", ui-monospace, monospace; }
+.rgb-ch { display: inline-flex; align-items: center; gap: 2px; font: 400 10px "DM Mono", ui-monospace, monospace; color: var(--muted); }
+
